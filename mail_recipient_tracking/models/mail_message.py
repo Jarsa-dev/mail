@@ -25,13 +25,21 @@ class MailMessage(models.Model):
         bypass_search_access=True,
         string="Mail Trackings",
     )
+    # allow_sudo_search: mail.message checks the access of the messages one by one,
+    # and only the conditions on fields with this flag narrow the messages to check.
+    # Without it, searching the failed messages (counter of the "Failed" tab of the
+    # messaging menu, loaded with the web client) checks every message the user
+    # authored or was notified of, and fails with "Too many messages to be
+    # processed" past 10,000 of them.
     mail_tracking_needs_action = fields.Boolean(
         help="The message tracking will be considered to filter tracking issues",
         default=False,
+        allow_sudo_search=True,
     )
     is_failed_message = fields.Boolean(
         compute="_compute_is_failed_message",
         search="_search_is_failed_message",
+        allow_sudo_search=True,
     )
 
     # get_failed_count runs on every web client load (res.users._init_messaging)

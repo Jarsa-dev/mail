@@ -28,6 +28,7 @@ from odoo.addons.mail_recipient_tracking.controllers.messaging_menu import (
 )
 
 mock_send_email = "odoo.addons.base.models.ir_mail_server.IrMail_Server.send_email"
+mock_max_search_limit = "odoo.addons.mail.models.mail_message.MAX_SEARCH_LIMIT"
 
 
 class FakeUserAgent:
@@ -1845,3 +1846,34 @@ class TestAccessTrackingEmail(HttpCaseWithUserDemo, TestMailTracking):
         )
         self.assertTrue(message_data["is_failed_message"])
         self.assertTrue(message_data["partner_trackings"])
+
+    def test_search_failed_messages_many_messages(self):
+        """Only the messages that need action are checked for access, not every
+        message the user authored or was notified of"""
+        user_employee = mail_new_test_user(
+            self.env,
+            login="failed_employee_many",
+            groups="base.group_partner_manager,base.group_user",
+            name="failed employee many",
+        )
+        failed_message = self._create_failed_message_for_user(user_employee)
+        self.env["mail.message"].create(
+            [
+                {
+                    "body": f"Message {index}",
+                    "author_id": user_employee.partner_id.id,
+                    "message_type": "comment",
+                    "model": "res.partner",
+                    "res_id": self.recipient.id,
+                }
+                for index in range(5)
+            ]
+        )
+        MailMessage = self.env["mail.message"].with_user(user_employee)
+        # The user authored 6 messages: more than the messages mail.message accepts
+        # to check for access in one search
+        with patch(mock_max_search_limit, 5):
+            self.assertEqual(
+                MailMessage.search([("is_failed_message", "=", True)]), failed_message
+            )
+            self.assertEqual(MailMessage.get_failed_count(), 1)
